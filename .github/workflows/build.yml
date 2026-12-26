@@ -1,0 +1,61 @@
+name: Build XIris
+# Builds one reviewed XIris commit with the author's own Build.ps1, on GitHub's Windows machine.
+# Without NVIDIA's DLSS SDK (AMD card); with AMD's FSR SDK, fetched at the commit Get-Fsr.ps1 pins.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write        # these two: the signed record of what built the files
+  attestations: write
+env:
+  XIRIS_COMMIT: d97cf78218dc051951d5118334170db62fee8ceb   # v1.0.20
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: KraturLabs/XIris
+          ref: ${{ env.XIRIS_COMMIT }}
+          persist-credentials: false
+      - name: Confirm the commit
+        run: |
+          $head = git rev-parse HEAD
+          if ($head -ne $env:XIRIS_COMMIT) { throw "got $head" }
+      - run: scripts\Get-Fsr.ps1
+      - run: scripts\Build.ps1
+      - name: Lay out the files
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $b = 'build\renderer\RelWithDebInfo'
+          New-Item -ItemType Directory -Force out\bootloader\xiris\lang, out\addons\xiris | Out-Null
+          Copy-Item "$b\d3d8.dll" out\bootloader
+          foreach ($f in 'xiris-helper.exe', 'material-labels.bin', 'material-labels-NextHD.bin',
+              'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll',
+              'amd_fidelityfx_framegeneration_dx12.dll', 'amd_fidelityfx_denoiser_dx12.dll') {
+            Copy-Item -LiteralPath "$b\$f" -Destination out\bootloader\xiris
+          }
+          foreach ($f in Get-ChildItem out\bootloader\xiris\amd_*.dll) {
+            $s = Get-AuthenticodeSignature -LiteralPath $f.FullName
+            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=Advanced Micro Devices') { throw "bad signature: $f" }
+          }
+          Copy-Item lang\*.txt out\bootloader\xiris\lang
+          Copy-Item addons\xiris\xiris.lua out\addons\xiris
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md out
+          Get-ChildItem -Recurse -File out | Get-FileHash | Format-Table Hash, Path -AutoSize | Out-String -Width 250
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            out/bootloader/d3d8.dll
+            out/bootloader/xiris/xiris-helper.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiris-1.0.20
+          path: out
+          if-no-files-found: error
