@@ -1,6 +1,7 @@
 name: Build XIris
 # Builds one reviewed XIris commit with the author's own Build.ps1, on GitHub's Windows machine.
-# Without NVIDIA's DLSS SDK (AMD card); with AMD's FSR SDK, fetched at the commit Get-Fsr.ps1 pins.
+# With NVIDIA's DLSS SDK and AMD's FSR SDK, fetched at the commits the author's scripts pin. The DLSS SDK is needed even on
+# an AMD card: XIris compiles AMD's frame generation only when it is there. NVIDIA's own DLLs are not in the download.
 on:
   push:
     branches: [main]
@@ -28,6 +29,7 @@ jobs:
         run: |
           $head = git rev-parse HEAD
           if ($head -ne $env:XIRIS_COMMIT) { throw "got $head" }
+      - run: scripts\Get-Dlss.ps1
       - run: scripts\Get-Fsr.ps1
       - run: scripts\Build.ps1
       - name: Lay out the files
@@ -48,6 +50,10 @@ jobs:
           Copy-Item lang\*.txt out\bootloader\xiris\lang
           Copy-Item addons\xiris\xiris.lua out\addons\xiris
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md out
+          New-Item -ItemType Directory -Force out\licenses | Out-Null
+          Copy-Item licenses\DLSS-third-party.txt out\licenses
+          Copy-Item third_party\dlss\LICENSE.txt out\licenses\NVIDIA-RTX-SDKs-License.txt
+          Copy-Item third_party\fidelityfx\Kits\FidelityFX\docs\license.md out\licenses\AMD-FidelityFX-License.md
           Get-ChildItem -Recurse -File out | Get-FileHash | Format-Table Hash, Path -AutoSize | Out-String -Width 250
       - uses: actions/attest-build-provenance@v2
         with:
