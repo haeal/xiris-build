@@ -11,7 +11,7 @@ permissions:
   id-token: write        # these two: the signed record of what built the files
   attestations: write
 env:
-  XIRIS_COMMIT: d97cf78218dc051951d5118334170db62fee8ceb   # v1.0.20
+  XIRIS_COMMIT: 89c33b32064dad462ea7f9083d15424049d26194   # v1.0.21
 jobs:
   build:
     runs-on: windows-2022
@@ -62,6 +62,6 @@ jobs:
             out/bootloader/xiris/xiris-helper.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: xiris-1.0.20
+          name: xiris-1.0.21
           path: out
           if-no-files-found: error
